@@ -11,11 +11,29 @@ type Operations = ReturnType<typeof useOperation>;
 export function ModelOperations({ route, api, fetchPage, operator, reviewer }: { route: WorkspaceRoute; api: Api; fetchPage: PageApi; operator: boolean; reviewer: boolean }) {
   const op = useOperation(api);
   return <div className="p1-operations"><nav className="portfolio-tabs" aria-label="Vận hành mô hình"><a href="#models" aria-current={route.view === 'models' ? 'page' : undefined}>Model candidates</a>{operator && <a href="#model-training" aria-current={route.view === 'model-training' ? 'page' : undefined}>Training jobs</a>}{route.view === 'model-review' && <a href={workspaceHash(route)} aria-current="page">Bằng chứng & quyết định</a>}</nav>
+    {reviewer && <ReviewNotice fetchPage={fetchPage} revision={op.revision}/>}
     <OperationError error={op.error}/><div className="market-toolbar"><p className="muted small">{reviewer ? 'Model reviewer' : 'Data operator'} · Registry có phiên bản và quyết định có lý do.</p><IconButton icon="refresh" label="Làm mới" disabled={op.busy} onClick={op.refresh}/></div>
     {route.view === 'models' ? <CandidateList fetchPage={fetchPage} op={op} operator={operator}/> : route.view === 'model-training' ? operator ? <Training route={route} api={api} fetchPage={fetchPage} op={op}/> : <aside className="notice">Cần quyền data operator để tạo training job. Bạn vẫn có thể review candidates từ registry.</aside> : <ModelReview key={route.modelId} modelId={route.modelId} api={api} op={op} operator={operator} reviewer={reviewer}/>}
     {route.view !== 'model-training' && <ModelServing api={api} revision={op.revision} modelId={route.view === 'model-review' ? route.modelId : undefined}/>}
-    <details className="methodology"><summary>Phạm vi model và quy trình phục vụ</summary><div className="methodology-body"><p>Registry nhận model XGBoost native từ training job hoặc lượt fit Phase 1 đã đóng băng. Candidate cần được model reviewer quyết định trước khi dùng cho BL + ML.</p><p>Phê duyệt chưa phát hành bộ input hoặc thay model của đề xuất đang chạy. Data operator cần chọn model đã duyệt khi xác nhận publication. Kết quả validation của model không phải hiệu suất đầu tư hoặc xác suất danh mục sinh lời.</p></div></details>
+    <details className="methodology"><summary>Phạm vi model và quy trình phục vụ</summary><div className="methodology-body"><p>Registry nhận model XGBoost native từ training job hoặc lượt fit Phase 1 đã đóng băng. Candidate cần được model reviewer quyết định trước khi dùng cho BL + ML.</p><p>Với HYBRID, worker tự phát hành khi model đã duyệt khớp dữ liệu hiện hành. Với các luồng xuất bản thủ công, data operator vẫn chọn model khi xác nhận. Kết quả validation của model không phải hiệu suất đầu tư hoặc xác suất danh mục sinh lời.</p></div></details>
   </div>;
+}
+function ReviewNotice({ fetchPage, revision }: { fetchPage: PageApi; revision: number }) {
+  const [poll, setPoll] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setPoll(value => value + 1), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const { page, error } = usePagedResource<ModelCandidate>(
+    fetchPage, '/api/v1/ml/models?limit=1&offset=0&status=CANDIDATE', revision + poll,
+  );
+  const next = page?.items[0];
+  if (error || !page || !next) return null;
+  const epoch = next.metadata.fit_epoch;
+  return <aside className="notice" role="status">
+    {page.total} model đang chờ duyệt{epoch ? ` · Kỳ mới nhất ${shortDate(epoch)}` : ''}
+    {' · '}<a href={workspaceHash({ view: 'model-review', modelId: next.model_id })}>Xem ứng viên</a>
+  </aside>;
 }
 function ModelServing({ api, revision, modelId }: { api: Api; revision: number; modelId?: string }) {
   const serving = useResource<Readiness[]>(api, '/api/v1/universes/readiness', revision);

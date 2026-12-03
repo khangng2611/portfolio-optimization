@@ -354,3 +354,22 @@ Bản phát hành và rollback sao lưu cả archive lẫn các frame trong
 
 Lệnh mô phỏng xác nhận sau khi mở tài khoản chỉ khớp khi có phiên đủ điều
 kiện kế tiếp. Kiểm thử replay cần kho dữ liệu và đồng hồ thử riêng.
+
+#### Nghiệm thu HTTPS phiên 30/11/2026
+
+VPS không hoạt động trong khung thu giá cùng ngày 19:00–20:00 giờ Việt Nam.
+Sau khi bật lại VPS, bộ biên nhận đã thu trong khung giờ từ kho local được
+khôi phục vào archive VPS cùng các đối tượng nguồn mà nó tham chiếu.
+Exporter xác minh mã băm và thời điểm nhận trước khi phát hành frame
+30/11. Worker danh mục xử lý frame theo quy trình bình thường.
+
+Đối chiếu qua HTTPS, lệnh mua FPT và VNM xác nhận ngày 28/11 khớp lần lượt
+tại 46.300 và 54.000 đồng/cổ phiếu. Tổng phí sau làm tròn là 50.689 đồng.
+NAV sau khớp là 99.949.311 đồng từ vốn đầu kỳ 100.000.000 đồng, gồm
+49.259.947 đồng giữ chỗ cho lệnh VFF đang chờ. Tại thời điểm kiểm tra,
+phiên giao dịch VFF sớm nhất dự kiến là 01/12 và vẫn cần NAV đủ điều kiện.
+
+Để bộ thu chạy tự động, VPS cần hoạt động trong khung 19:00–20:00.
+Nếu lỡ khung thu, có thể khôi phục bộ biên nhận hợp lệ đã thu cùng ngày.
+Chép các đối tượng nguồn trước, sau đó đặt trọn thư mục biên nhận vào
+archive để exporter chỉ đọc lượt thu đã hoàn chỉnh.

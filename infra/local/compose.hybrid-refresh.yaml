@@ -1,4 +1,9 @@
 services:
+  ml-worker:
+    environment:
+      ML_HYBRID_HANDOFF: /refresh/hybrid-automation/snapshot.json
+    volumes:
+      - ./.generated/datasets/refresh:/refresh:ro
   hybrid-market-refresh:
     extends: {file: compose.yaml, service: market-refresh}
     command: [python, -m, market_service.hybrid_refresh]

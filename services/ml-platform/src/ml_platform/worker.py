@@ -1,4 +1,4 @@
-"""Manual training worker reusing the existing versioned Quant pure trainer.
+"""ML training worker reusing the existing versioned Quant pure trainer.
 
 The transitional portfolio-quant-service dependency supplies SnapshotPanel and
 train_candidate unchanged. No Quant database, catalog or serving state is used.
@@ -6,6 +6,7 @@ train_candidate unchanged. No Quant database, catalog or serving state is used.
 
 from datetime import date
 import json
+import logging
 import os
 from pathlib import Path
 import time
@@ -383,18 +384,35 @@ def main():
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     from .runtime import sessions_from_env
+    from .hybrid_training import schedule
     from service_observability import configure
 
     configure("ml-worker")
     sessions = sessions_from_env()
     queue = TrainingQueue(sessions)
+    reader = CredentialMarketReader()
+    handoff_path = os.environ.get("ML_HYBRID_HANDOFF")
+    next_poll = 0.0
+    last_signal = None
     while True:
+        if handoff_path and time.monotonic() >= next_poll:
+            next_poll = time.monotonic() + 60
+            try:
+                pin = json.loads(Path(handoff_path).read_text())
+                signal = schedule(queue, reader, pin, utcnow())
+                if signal and signal != last_signal:
+                    print(json.dumps({"event": "hybrid_auto_training", **signal}), flush=True)
+                last_signal = signal
+            except FileNotFoundError:
+                pass  # Market has not published its first handoff.
+            except Exception as error:
+                logging.warning("HYBRID training check failed (%s)", type(error).__name__)
         try:
             materialize_approvals(sessions, os.environ["ML_ARTIFACT_DIRECTORY"])
         except Exception:
             pass  # Retry materialization; no raw exceptions or secrets in logs.
         worked = process_one(
-            queue, os.environ["ML_ARTIFACT_DIRECTORY"], CredentialMarketReader()
+            queue, os.environ["ML_ARTIFACT_DIRECTORY"], reader
         )
         if args.once:
             break

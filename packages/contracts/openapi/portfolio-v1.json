@@ -307,6 +307,271 @@
         ]
       }
     },
+    "/api/v1/portfolios/{portfolio_id}/paper": {
+      "get": {
+        "summary": "Summary",
+        "operationId": "summary_api_v1_portfolios__portfolio_id__paper_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "portfolio_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portfolios/{portfolio_id}/paper/initialize": {
+      "post": {
+        "summary": "Initialize",
+        "operationId": "initialize_api_v1_portfolios__portfolio_id__paper_initialize_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "portfolio_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperCapital"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portfolios/{portfolio_id}/paper/preview": {
+      "post": {
+        "summary": "Preview",
+        "operationId": "preview_api_v1_portfolios__portfolio_id__paper_preview_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "portfolio_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrictModel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portfolios/{portfolio_id}/paper/decisions": {
+      "post": {
+        "summary": "Decide",
+        "operationId": "decide_api_v1_portfolios__portfolio_id__paper_decisions_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "portfolio_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portfolios/{portfolio_id}/paper/reviews/{review_date}/skip": {
+      "post": {
+        "summary": "Skip Review",
+        "operationId": "skip_review_api_v1_portfolios__portfolio_id__paper_reviews__review_date__skip_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "portfolio_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Portfolio Id"
+            }
+          },
+          {
+            "name": "review_date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Review Date"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrictModel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/portfolios/{portfolio_id}/asset-selections": {
       "get": {
         "summary": "Selection History",
@@ -1658,6 +1923,7 @@
               "type": "string",
               "enum": [
                 "get_profile",
+                "get_allocation_status",
                 "get_portfolio_summary",
                 "request_allocation",
                 "get_recommendation",
@@ -1666,7 +1932,7 @@
               ]
             },
             "type": "array",
-            "maxItems": 6,
+            "maxItems": 7,
             "minItems": 1,
             "title": "Tools"
           }
@@ -1876,6 +2142,57 @@
         ],
         "title": "InputReadiness"
       },
+      "LegacyRiskAnswers": {
+        "properties": {
+          "horizon_months": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 1.0,
+            "title": "Horizon Months"
+          },
+          "liquidity_need": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Liquidity Need"
+          },
+          "loss_tolerance": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Loss Tolerance"
+          },
+          "questionnaire_version": {
+            "type": "string",
+            "const": "risk-v1",
+            "title": "Questionnaire Version"
+          },
+          "experience": {
+            "type": "string",
+            "enum": [
+              "beginner",
+              "experienced"
+            ],
+            "title": "Experience"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "horizon_months",
+          "liquidity_need",
+          "loss_tolerance",
+          "questionnaire_version",
+          "experience"
+        ],
+        "title": "LegacyRiskAnswers"
+      },
       "NewPortfolio": {
         "properties": {
           "asset_ids": {
@@ -2029,7 +2346,22 @@
             "default": "DEMO"
           },
           "answers": {
-            "$ref": "#/components/schemas/RiskAnswers"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LegacyRiskAnswers"
+              },
+              {
+                "$ref": "#/components/schemas/QuantifiedRiskAnswers"
+              }
+            ],
+            "title": "Answers",
+            "discriminator": {
+              "propertyName": "questionnaire_version",
+              "mapping": {
+                "risk-v1": "#/components/schemas/LegacyRiskAnswers",
+                "risk-v2": "#/components/schemas/QuantifiedRiskAnswers"
+              }
+            }
           }
         },
         "additionalProperties": false,
@@ -2318,6 +2650,53 @@
         ],
         "title": "OptimizationExplanationEvidence"
       },
+      "PaperAction": {
+        "properties": {
+          "preview_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Preview Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "CONFIRM",
+              "SKIP"
+            ],
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "preview_id",
+          "action"
+        ],
+        "title": "PaperAction"
+      },
+      "PaperCapital": {
+        "properties": {
+          "capital_vnd": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1e+19,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Capital Vnd"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "capital_vnd"
+        ],
+        "title": "PaperCapital"
+      },
       "PortfolioUpdate": {
         "properties": {
           "name": {
@@ -2380,6 +2759,73 @@
         "additionalProperties": false,
         "type": "object",
         "title": "PortfolioUpdate"
+      },
+      "QuantifiedRiskAnswers": {
+        "properties": {
+          "horizon_months": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 1.0,
+            "title": "Horizon Months"
+          },
+          "liquidity_need": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Liquidity Need"
+          },
+          "loss_tolerance": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Loss Tolerance"
+          },
+          "questionnaire_version": {
+            "type": "string",
+            "const": "risk-v2",
+            "title": "Questionnaire Version"
+          },
+          "reserve_months": {
+            "type": "string",
+            "enum": [
+              "under_3",
+              "3_to_under_6",
+              "at_least_6"
+            ],
+            "title": "Reserve Months"
+          },
+          "experience": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "beginner",
+                  "experienced"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experience"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "horizon_months",
+          "liquidity_need",
+          "loss_tolerance",
+          "questionnaire_version",
+          "reserve_months"
+        ],
+        "title": "QuantifiedRiskAnswers"
       },
       "ReadyInput": {
         "properties": {
@@ -2647,57 +3093,6 @@
         ],
         "title": "RegimeInfo"
       },
-      "RiskAnswers": {
-        "properties": {
-          "questionnaire_version": {
-            "type": "string",
-            "const": "risk-v1",
-            "title": "Questionnaire Version"
-          },
-          "horizon_months": {
-            "type": "integer",
-            "maximum": 600.0,
-            "minimum": 1.0,
-            "title": "Horizon Months"
-          },
-          "liquidity_need": {
-            "type": "string",
-            "enum": [
-              "low",
-              "medium",
-              "high"
-            ],
-            "title": "Liquidity Need"
-          },
-          "loss_tolerance": {
-            "type": "string",
-            "enum": [
-              "low",
-              "medium",
-              "high"
-            ],
-            "title": "Loss Tolerance"
-          },
-          "experience": {
-            "type": "string",
-            "enum": [
-              "beginner",
-              "experienced"
-            ],
-            "title": "Experience"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "questionnaire_version",
-          "horizon_months",
-          "liquidity_need",
-          "loss_tolerance",
-          "experience"
-        ],
-        "title": "RiskAnswers"
-      },
       "RiskAssessmentHistoryEntry": {
         "properties": {
           "id": {
@@ -2728,7 +3123,22 @@
             "title": "Created At"
           },
           "answers": {
-            "$ref": "#/components/schemas/RiskAnswers"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LegacyRiskAnswers"
+              },
+              {
+                "$ref": "#/components/schemas/QuantifiedRiskAnswers"
+              }
+            ],
+            "title": "Answers",
+            "discriminator": {
+              "propertyName": "questionnaire_version",
+              "mapping": {
+                "risk-v1": "#/components/schemas/LegacyRiskAnswers",
+                "risk-v2": "#/components/schemas/QuantifiedRiskAnswers"
+              }
+            }
           },
           "constraints": {
             "$ref": "#/components/schemas/Constraints"
@@ -2799,7 +3209,22 @@
       "RiskAssessmentRequest": {
         "properties": {
           "answers": {
-            "$ref": "#/components/schemas/RiskAnswers"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LegacyRiskAnswers"
+              },
+              {
+                "$ref": "#/components/schemas/QuantifiedRiskAnswers"
+              }
+            ],
+            "title": "Answers",
+            "discriminator": {
+              "propertyName": "questionnaire_version",
+              "mapping": {
+                "risk-v1": "#/components/schemas/LegacyRiskAnswers",
+                "risk-v2": "#/components/schemas/QuantifiedRiskAnswers"
+              }
+            }
           }
         },
         "additionalProperties": false,
@@ -2839,7 +3264,22 @@
             "title": "Created At"
           },
           "answers": {
-            "$ref": "#/components/schemas/RiskAnswers"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LegacyRiskAnswers"
+              },
+              {
+                "$ref": "#/components/schemas/QuantifiedRiskAnswers"
+              }
+            ],
+            "title": "Answers",
+            "discriminator": {
+              "propertyName": "questionnaire_version",
+              "mapping": {
+                "risk-v1": "#/components/schemas/LegacyRiskAnswers",
+                "risk-v2": "#/components/schemas/QuantifiedRiskAnswers"
+              }
+            }
           },
           "constraints": {
             "$ref": "#/components/schemas/Constraints"
@@ -2984,6 +3424,7 @@
               "INPUT_INVALID",
               "INPUT_EXPIRED",
               "INPUT_UNAVAILABLE",
+              "SYSTEM_PAUSED",
               "MODEL_UNAVAILABLE"
             ],
             "title": "Reason Code",
@@ -3178,6 +3619,7 @@
               "INPUT_INVALID",
               "INPUT_EXPIRED",
               "INPUT_UNAVAILABLE",
+              "SYSTEM_PAUSED",
               "MODEL_UNAVAILABLE"
             ],
             "title": "Reason Code"
@@ -3200,6 +3642,11 @@
       },
       "ToolArguments": {
         "properties": {
+          "include_saved_target": {
+            "type": "boolean",
+            "title": "Include Saved Target",
+            "default": false
+          },
           "portfolio_id": {
             "anyOf": [
               {

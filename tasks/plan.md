@@ -1,5 +1,7 @@
 # Kế hoạch tích hợp K5 động, GOLD và VFF vào stack local
 
+Bản ứng viên Chat ngày 23/11/2026 đã có phản hồi trạng thái, truy xuất và kiểm định tiếng Việt. Cổng phát hành còn mở vì độ đúng nguồn và căn cứ trên tập khóa chưa đạt. Các vòng tiếp theo đối chiếu riêng từng câu, đoạn được tìm, câu trả lời và lượt gọi OpenAI. [Bộ kiểm định tiến cứu cuối](../docs/software/RAG_QUALITY_V5_2026_11_23.md) · [Kiểm tra OpenAI thật](../docs/software/RAG_OPENAI_QUALITY_2026_11_23.md). Xem [rà soát, baseline và các bước cải thiện RAG](../docs/superpowers/plans/2026-11-23-rag-quality-and-status.md).
+
 **Kế hoạch sản phẩm ngày 22/11/2026:** investor nhận một đề xuất HYBRID có tỷ lệ phối theo trạng thái thị trường và hồ sơ. EW/MVO nằm trong mục so sánh thu gọn, chỉ để đọc. Xem [thiết kế và kế hoạch triển khai](../docs/superpowers/plans/2026-11-22-system-allocation-hybrid.md). Các mốc tích hợp dữ liệu bên dưới là nền tảng và lịch sử của kế hoạch mới.
 
 **Kế hoạch active từ 12/11/2026:** triển khai danh mục user chọn candidate
@@ -213,3 +215,5 @@ với 54.197 observations trên PostgreSQL. Freshness giữ 7 ngày; dữ liệu
 nhất ở nguồn và observation đủ điều kiện tại checkpoint được báo riêng.
 Kết quả nghiệm thu, giới hạn và lệnh canonical Compose được ghi trong
 `docs/software/PHASE1_LOCAL_SERVING.md` và checkbox bước 10 của `tasks/todo.md`.
+
+Kế hoạch Phase 2 tiếp theo gồm thí nghiệm ba quy tắc tái cân bằng, danh mục mô phỏng và định giá lời/lỗ. [Phạm vi, thứ tự và điều kiện nghiệm thu](../docs/superpowers/plans/2026-11-27-paper-portfolio.md)

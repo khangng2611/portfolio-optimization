@@ -1,0 +1,27 @@
+x-review-threads: &review-threads
+  OPENBLAS_NUM_THREADS: "1"
+  OMP_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
+
+services:
+  ml-worker:
+    environment: *review-threads
+    healthcheck: {timeout: 20s, interval: 30s}
+  quant-publication:
+    environment: *review-threads
+    healthcheck: {timeout: 20s, interval: 30s}
+  hybrid-snapshot-publication:
+    environment: *review-threads
+  hybrid-auto-review:
+    extends: {file: compose.yaml, service: ml-worker}
+    command: [python, -m, ml_platform.auto_review]
+    environment:
+      <<: *review-threads
+      ML_AUTO_REVIEW_ENABLED: "true"
+    volumes:
+      - ./.generated/ml-models:/ml-models:ro
+      - ./.generated/ml-models:/bundles/ml-models:ro
+      - ./.generated/bundles:/bundles:ro
+      - ./.generated/datasets/refresh:/refresh:ro
+      - ./.generated/review-audit:/review-audit:rw
+    healthcheck: {disable: true}

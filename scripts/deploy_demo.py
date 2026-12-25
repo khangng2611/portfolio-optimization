@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import hashlib
 import importlib.util
 import ipaddress
@@ -20,12 +21,24 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 PROJECT = "portfolio-auth-demo"
 ORIGIN = "https://portfolio-demo.tail16175c.ts.net"
 ROOT = Path.home() / "portfolio-demo"
 BASE = Path.home() / "demo-deploy"
 LOG = None
+SHUTDOWN_TIME = "0030"
+SHUTDOWN_ZONE = "SE Asia Standard Time"
+VIETNAM = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+def check_maintenance_window(now):
+    local = now.astimezone(VIETNAM)
+    minutes = local.hour * 60 + local.minute
+    shutdown = int(SHUTDOWN_TIME[:2]) * 60 + int(SHUTDOWN_TIME[2:])
+    if 0 < (shutdown - minutes) % (24 * 60) <= 60:
+        raise RuntimeError("Too close to 00:30 Vietnam auto-shutdown; start outside 23:30–00:29")
 
 
 def validate_release(value):
@@ -108,6 +121,33 @@ def compose(root, images=None):
     if images:
         result += ["-f", str(images)]
     return result
+
+
+def release_profile(previous, images, root):
+    services = {name: row.copy() for name, row in images.items()}
+    for name, row in previous.items():
+        settings = {key: value for key, value in row.items() if key != "image"}
+        # The initial VPS rollout mounted Python patches over demo.16. New images own these modules.
+        if "volumes" in settings:
+            settings["volumes"] = [
+                mount for mount in settings["volumes"]
+                if not (isinstance(mount, str)
+                        and mount.startswith(f"{BASE}/hybrid-auto-review-v1/")
+                        and mount.endswith(".py:ro"))
+            ]
+        if not settings:
+            continue
+        if name not in services:
+            parent = settings.get("extends", {}).get("service")
+            if parent not in services:
+                raise ValueError(f"Cannot carry runtime settings for {name}")
+            settings["extends"] = {
+                "file": str(root / "infra/local/compose.yaml"),
+                "service": parent,
+            }
+            services[name] = {"image": services[parent]["image"]}
+        services[name].update(settings)
+    return {"services": services}
 
 
 def public_check(origin):
@@ -220,17 +260,6 @@ class Transaction:
                 private=True,
             )
         )
-        for service in config["services"].values():
-            for mount in service.get("volumes", []):
-                if mount["type"] == "bind" and not mount.get("read_only", False):
-                    if (
-                        not Path(mount["source"])
-                        .resolve()
-                        .is_relative_to((candidate / gen).resolve())
-                    ):
-                        raise RuntimeError(
-                            "Writable bind mount is outside the protected generated directory"
-                        )
         # Use the candidate's own release/profile validation before touching the live stack.
         run(
             [
@@ -258,9 +287,62 @@ class Transaction:
                 if s.get("image") in builds
             }
         }
-        atomic_json(self.path / "images.json", images)
+        previous_images = (self.state["previous_manifest"] or {}).get("images")
+        self.previous_services = (
+            json.loads(Path(previous_images).read_text())["services"]
+            if previous_images
+            else {}
+        )
+        candidate_profile = self.path / "candidate-images.json"
+        atomic_json(
+            candidate_profile,
+            release_profile(self.previous_services, images["services"], candidate),
+        )
+        atomic_json(
+            self.path / "images.json",
+            release_profile(self.previous_services, images["services"], ROOT),
+        )
+        candidate_config = json.loads(
+            run(
+                compose(candidate, candidate_profile) + ["config", "--format", "json"],
+                cwd=candidate,
+                private=True,
+            )
+        )
+        self.state["hybrid"] = (
+            candidate_config["services"]["portfolio-api"]["environment"].get(
+                "SYSTEM_HYBRID_ENABLED"
+            )
+            == "true"
+        )
+        reviewer = self.previous_services.get("hybrid-auto-review", {})
+        self.state["auto_review"] = reviewer.get("environment", {}).get("ML_AUTO_REVIEW_ENABLED") == "true"
+        if self.state["auto_review"]:
+            service = candidate_config["services"]["hybrid-auto-review"]
+            if (
+                service["image"] != candidate_config["services"]["ml-worker"]["image"]
+                or service.get("environment", {}).get("ML_AUTO_REVIEW_ENABLED") != "true"
+                or service.get("command") != ["python", "-m", "ml_platform.auto_review"]
+            ):
+                raise RuntimeError("HYBRID auto-review configuration changed")
+        for service in candidate_config["services"].values():
+            if any(
+                port.get("host_ip") not in ("127.0.0.1", "::1")
+                for port in service.get("ports", [])
+            ):
+                raise RuntimeError("Public profile contains a non-loopback port")
+            for mount in service.get("volumes", []):
+                if mount["type"] == "bind" and not mount.get("read_only", False):
+                    if (
+                        not Path(mount["source"])
+                        .resolve()
+                        .is_relative_to((candidate / gen).resolve())
+                    ):
+                        raise RuntimeError(
+                            "Writable bind mount is outside the protected generated directory"
+                        )
         event("phase", phase="building-release-images", transaction=self.id)
-        run(compose(candidate, self.path / "images.json") + ["build"], cwd=candidate)
+        run(compose(candidate, candidate_profile) + ["build"], cwd=candidate)
         for service in config["services"].values():
             name = service.get("image")
             if not name or name in builds:
@@ -338,15 +420,7 @@ class Transaction:
         used += int(run(["du", "-sk", ROOT / gen]).split()[0]) * 1024
         if shutil.disk_usage(BASE).free < 2 * used + 1024**3:
             raise RuntimeError("Insufficient disk for backup and restore")
-        # Do not start downtime close to the unchanged daily shutdown.
-        from zoneinfo import ZoneInfo
-        from datetime import datetime
-
-        now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
-        if now.hour == 22:
-            raise RuntimeError(
-                "Too close to 23:00 auto-shutdown; deploy earlier or after 23:00"
-            )
+        check_maintenance_window(datetime.now(VIETNAM))
 
     def volume(self, name):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
@@ -405,7 +479,9 @@ class Transaction:
                 )
                 snapshot = run(["docker", "commit", "--pause=true", container, tag])
                 self.state.setdefault("runtime_image_snapshots", {})[service] = snapshot
-            services[service] = {"image": tag}
+            services[service] = getattr(self, "previous_services", {}).get(
+                service, {}
+            ) | {"image": tag}
             volumes_used.update(
                 m["Name"] for m in row["mounts"] if m["Type"] == "volume"
             )
@@ -538,6 +614,14 @@ class Transaction:
 
     def verify(self):
         self.checkpoint("verifying")
+        if self.state.get("auto_review"):
+            self.dc(
+                "exec", "-T", "hybrid-auto-review", "python", "-c",
+                "import os; from ml_platform.auto_review import AUDIT, BUNDLES, HANDOFF, MODELS; "
+                "assert os.environ['ML_AUTO_REVIEW_ENABLED'] == 'true'; "
+                "assert AUDIT.is_dir() and os.access(AUDIT, os.W_OK); "
+                "assert HANDOFF.is_file() and MODELS.is_dir() and (BUNDLES / 'catalog.json').is_file()",
+            )
         run(
             [
                 "python3.12",
@@ -567,8 +651,18 @@ class Transaction:
             ],
             cwd=ROOT,
         )
-        for script in ["smoke_software.py", "smoke_g2.py"]:
-            run([self.state["python"], ROOT / "scripts" / script], cwd=ROOT)
+        if self.state.get("hybrid"):
+            run(
+                [
+                    self.state["python"],
+                    ROOT / "scripts/smoke_software.py",
+                    "--verify-receipt",
+                ],
+                cwd=ROOT,
+            )
+        else:
+            for script in ["smoke_software.py", "smoke_g2.py"]:
+                run([self.state["python"], ROOT / "scripts" / script], cwd=ROOT)
         run(["curl", "-fsS", "--max-time", "15", "http://127.0.0.1:3000/health/live"])
         run(["curl", "-fsS", "--max-time", "15", "http://127.0.0.1:3000/login"])
 
@@ -908,9 +1002,9 @@ def local(args):
         schedule["status"],
         schedule["dailyRecurrence"]["time"],
         schedule["timeZoneId"],
-    ) != ("Enabled", "2300", "SE Asia Standard Time"):
+    ) != ("Enabled", SHUTDOWN_TIME, SHUTDOWN_ZONE):
         raise RuntimeError(
-            "Auto-shutdown differs from 23:00 Vietnam; deployment will not change it"
+            "Auto-shutdown must be enabled at 00:30 Vietnam"
         )
     run([az, "vm", "start", *vm, "--only-show-errors"], env=env)
     ssh = [

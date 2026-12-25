@@ -108,9 +108,8 @@ def recompute_selection(catalog, command, *, now=None):
     return value, panel, projected, proof
 
 
-def resolve_selection(catalog, command, *, now=None, evidence=None):
-    value, panel, projected, proof = recompute_selection(catalog, command, now=now)
-    ids, active = projected["asset_ids"], proof.active_asset_ids
+def selection_inputs(panel, projected, active, regime, directory, manifest, *, require_approved=True, evidence=None):
+    ids = projected["asset_ids"]
     t = projected["decision_index"]
     returns = projected["returns"][-20:]
     numerical = dict(
@@ -121,10 +120,8 @@ def resolve_selection(catalog, command, *, now=None, evidence=None):
         covariance=np.cov(returns, rowvar=False, ddof=1).tolist(),
         market_weights=[1 / len(active) if a in active else 0 for a in ids],
     )
-    inference = None
-    if command.strategy in {"BL_ML", "HYBRID"}:
-        manifest = check_model(catalog, value, panel, projected)
-        directory, _ = catalog.model(value)
+    features = {}
+    if manifest is not None:
         equities = [a for a in active if a in EQUITY_IDS]
         features = {
             a: feature_row(panel.prices[:t, panel.ids.index(a)] / 1000)
@@ -140,7 +137,8 @@ def resolve_selection(catalog, command, *, now=None, evidence=None):
                 features,
                 volatility,
                 active,
-                command.selection_context.regime.model_dump(),
+                regime,
+                **({} if require_approved else {"require_approved": False}),
                 **({"evidence": evidence} if evidence is not None else {}),
             )
         except ModelUnavailable:
@@ -149,6 +147,21 @@ def resolve_selection(catalog, command, *, now=None, evidence=None):
         expanded = np.zeros((len(views["views_p"]), len(ids)))
         expanded[:, [ids.index(a) for a in active]] = views["views_p"]
         numerical.update(views, views_p=expanded.tolist())
+    return numerical, features
+
+
+def resolve_selection(catalog, command, *, now=None, evidence=None):
+    value, panel, projected, proof = recompute_selection(catalog, command, now=now)
+    t = projected["decision_index"]
+    directory = manifest = inference = None
+    if command.strategy in {"BL_ML", "HYBRID"}:
+        manifest = check_model(catalog, value, panel, projected)
+        directory, _ = catalog.model(value)
+    numerical, features = selection_inputs(
+        panel, projected, proof.active_asset_ids, command.selection_context.regime.model_dump(),
+        directory, manifest, evidence=evidence,
+    )
+    if manifest is not None:
         inference = dict(
             model_id=str(manifest.model_id),
             manifest_hash=value["model_bundle_id"],

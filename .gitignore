@@ -242,3 +242,19 @@ csonet-paper/
 
 # Standalone research repository with its own history and releases
 /paper5_research/
+
+# Local GOLD K5 source captures, frozen datasets and generated study runs
+/phase2_gold_k5/diagnostics/
+/phase2_gold_k5/runs/
+/phase2_gold_k5/shadow/
+/phase2_gold_k5/revision/alternate/
+/phase2_gold_k5/revision/runs/
+/phase2_gold_k5/revision/snapshot/
+/phase2_gold_k5/revision/verification/
+/phase2_gold_k5/revision/derived_exploratory.csv
+/phase2_gold_k5/revision/doi-soat-sjc.png
+
+# Local source captures and detailed observations for the VCB deposit study
+/phase2_vcb_deposits/evidence/
+/phase2_vcb_deposits/observations.csv
+/phase2_vcb_deposits/rates.csv

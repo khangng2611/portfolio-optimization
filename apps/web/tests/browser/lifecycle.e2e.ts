@@ -67,8 +67,9 @@ async function screenshot(page: Page, name: string) {
 async function propose(page: Page, pid: string, strategy: 'EW' | 'MVO', expected?: { name: string; capital: RegExp }) {
   await page.goto(`/#proposal?portfolio=${pid}`);
   if (expected) {
-    await expect(page.locator('.plan-context')).toContainText(expected.name);
-    await expect(page.locator('.plan-context')).toContainText(expected.capital);
+    const heading = page.locator('.plan-heading');
+    await expect(heading.getByRole('heading', { level: 1 })).toHaveText(expected.name);
+    await expect(heading.getByText(/^Vốn hiện tại/)).toHaveAttribute('title', expected.capital);
   }
   await page.getByTestId(`strategy-${strategy}`).check();
   const queued = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/v1/portfolios/${pid}/recommendations`);
@@ -89,6 +90,16 @@ async function propose(page: Page, pid: string, strategy: 'EW' | 'MVO', expected
   expect(proposal.weights.map(Number).reduce((sum: number, item: number) => sum + item, 0)).toBeCloseTo(1, 7);
   return proposal;
 }
+async function verifyComparison(page: Page, portfolioId: string, ewId: string, mvoId: string) {
+  const comparison = page.getByTestId('comparison');
+  for (const [label, id, strategy] of [['A', ewId, 'EW'], ['B', mvoId, 'MVO']] as const) {
+    const link = comparison.getByRole('link', { name: `Mở ${label} để xem lại`, exact: true });
+    await expect(link).toHaveAttribute('href', `#proposal?portfolio=${portfolioId}&proposal=${id}`);
+    const proposal = await get(page.context(), `/api/v1/recommendations/${id}`);
+    expect(proposal.strategy).toBe(strategy);
+  }
+}
+
 async function verifyReceipt(page: Page, receipt: Receipt) {
   const dashboard = await get(page.context(), `/api/v1/portfolios/${receipt.portfolio_id}/dashboard`);
   expect(dashboard.accepted_target.id).toBe(receipt.target_id);
@@ -141,7 +152,7 @@ test('real login lifecycle, conflict, expiry and reauthentication', async ({ pag
     await fillRegistration(page, { ...account, username: account.username.toUpperCase() });
     await submitRegistration(page, 409);
     await expect(page.locator('form').getByRole('alert')).toContainText('đã được sử dụng');
-    await page.getByRole('link', { name: 'Đăng nhập', exact: true }).click();
+    await page.getByRole('link', { name: 'Đã có tài khoản · Đăng nhập', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
     await page.getByLabel('Tên đăng nhập', { exact: true }).fill(account.username);
     await page.getByLabel('Mật khẩu', { exact: true }).fill('wrong-demo-password');
@@ -158,9 +169,9 @@ test('real login lifecycle, conflict, expiry and reauthentication', async ({ pag
     await page.getByLabel('Thời gian đầu tư (tháng)').fill('36');
     await page.getByLabel('Bộ tài sản').selectOption('DEMO');
     await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
-    await page.getByRole('radio', { name: 'Vừa — chấp nhận dao động', exact: true }).check();
-    await page.getByRole('radio', { name: 'Thấp — có nguồn dự phòng riêng', exact: true }).check();
-    await page.getByRole('radio', { name: 'Đã có kinh nghiệm', exact: true }).check();
+    await page.getByRole('radio', { name: 'Vừa · Từ 5% đến dưới 15%', exact: true }).check();
+    await page.getByRole('radio', { name: 'Tối đa 10%', exact: true }).check();
+    await page.getByRole('radio', { name: 'Từ 6 tháng trở lên', exact: true }).check();
     await page.getByRole('button', { name: 'Xem lại hồ sơ', exact: true }).click();
     const createdResponse = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/onboarding/portfolios');
     await page.getByTestId('create-portfolio-submit').click();
@@ -168,8 +179,8 @@ test('real login lifecycle, conflict, expiry and reauthentication', async ({ pag
     expect(createdHTTP.status()).toBe(201);
     const portfolio = await createdHTTP.json();
     const pid = portfolio.id;
-    expect(portfolio.risk_profile.answers.questionnaire_version).toBe('risk-v1');
-    await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+    expect(portfolio.risk_profile.answers.questionnaire_version).toBe('risk-v2');
+    await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
 
     phase(info, 'broker-proposal-accept');
     const first = await propose(page, pid, 'EW');
@@ -222,16 +233,15 @@ test('real login lifecycle, conflict, expiry and reauthentication', async ({ pag
     const second = await propose(page, pid, 'MVO', { name: updatedName, capital: /120[.,]000[.,]000/ });
     const comparison = `/#compare?portfolio=${pid}&a=${first.id}&b=${second.id}`;
     await page.goto(comparison);
-    await expect(page.getByTestId('comparison')).toContainText('EW');
-    await expect(page.getByTestId('comparison')).toContainText('MVO');
+    await verifyComparison(page, pid, first.id, second.id);
     await expect(page.getByTestId('comparison')).toContainText('AAA');
     await expect(page.getByTestId('comparison')).toContainText('Các phương án khác cơ sở đầu vào');
-    await page.getByText('Đối chiếu dữ liệu & phiên bản', { exact: true }).click();
-    for (const label of ['Ngày dữ liệu', 'Policy', 'Snapshot dữ liệu', 'Core', 'Vốn kế hoạch', 'Phiên bản danh mục']) {
+    await page.getByText('Xem hồ sơ và ngày dữ liệu', { exact: true }).click();
+    for (const label of ['Ngày dữ liệu', 'Hồ sơ rủi ro', 'Vốn kế hoạch', 'Phiên bản danh mục']) {
       await expect(page.getByTestId('comparison')).toContainText(label);
     }
     await page.reload();
-    await expect(page.getByTestId('comparison')).toContainText('MVO');
+    await verifyComparison(page, pid, first.id, second.id);
     await screenshot(page, 'comparison-desktop');
     await page.setViewportSize({ width: 390, height: 844 });
     await screenshot(page, 'comparison-mobile');
@@ -311,7 +321,7 @@ test('same persisted target receipt after service process restart', async ({ pag
   const comparison = (proposals as unknown as RecordValue[]).find(item => item.id !== receipt.proposal_id && item.strategy === 'MVO');
   expect(Boolean(comparison), 'Persisted second proposal available for comparison').toBe(true);
   await page.goto(`/#compare?portfolio=${receipt.portfolio_id}&a=${receipt.proposal_id}&b=${comparison!.id}`);
-  await expect(page.getByTestId('comparison')).toContainText('MVO');
+  await verifyComparison(page, receipt.portfolio_id, receipt.proposal_id, comparison!.id);
   await screenshot(page, 'comparison-desktop');
   await page.setViewportSize({ width: 390, height: 844 });
   await screenshot(page, 'comparison-mobile');

@@ -203,3 +203,25 @@ def test_below_threshold_ml_predictions_cannot_be_rescued_by_defensive_views(
             {"regime": "crisis", "vol_ratio": 2.0},
             require_approved=False,
         )
+
+
+def test_automatic_review_live_inputs_and_all_profiles(complete):
+    from ml_platform.auto_review import assess
+
+    directory, panel, _, model = complete
+    panel.panel_hash = "b" * 64
+    panel.project = lambda ids, now: dict(
+        asset_ids=ids, prices=panel.prices, decision_index=panel.decision_index,
+        returns=panel.prices[1:] / panel.prices[:-1] - 1,
+    )
+    baseline = model.model_copy(update={"status": "APPROVED"})
+    result = assess(directory, model, baseline, panel, utcnow())
+    assert result["profiles"] == ["conservative", "balanced", "growth"]
+    assert result["members"] == 150
+    altered = model.model_copy(update={"source_hashes": {}})
+    with pytest.raises(ValueError, match="CONFIG_OR_DATA"):
+        assess(directory, altered, baseline, panel, utcnow())
+    for metric in ("mae", "rmse"):
+        worse = model.validation.model_copy(update={metric: getattr(model.validation, metric) * 1.051})
+        with pytest.raises(ValueError, match=metric.upper()):
+            assess(directory, model.model_copy(update={"validation": worse}), baseline, panel, utcnow())

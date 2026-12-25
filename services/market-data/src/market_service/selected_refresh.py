@@ -32,7 +32,8 @@ from .refresh_provider import (
     BASE,
     KbsProvider,
     PROVIDER,
-    normalize,
+    close_query_end,
+    normalize_completed_closes,
     normalized_csv,
 )
 from .runtime import sessions_from_env
@@ -195,6 +196,10 @@ def persist_failure(sessions, asset, provenance, calendar_source, store, root, e
         }
 
 
+class CalendarUnavailable(ValueError):
+    pass
+
+
 def refresh_selected(
     asset_ids,
     cutoff,
@@ -205,6 +210,7 @@ def refresh_selected(
     mixed=None,
     seed=None,
     now=None,
+    minimum_calendar_end=None,
 ):
     now = now or utcnow()
     assets = canonical_candidates(asset_ids)
@@ -231,7 +237,8 @@ def refresh_selected(
     def stock(symbol, refs, index=False):
         start = date(2020, 1, 1) if index else START
         requested = utcnow().isoformat()
-        raw = kbs.fetch_raw(symbol, start, cutoff, index=index)
+        query_end = close_query_end(cutoff, index=index)
+        raw = kbs.fetch_raw(symbol, start, query_end, index=index)
         ref = keep(
             raw,
             {
@@ -242,12 +249,12 @@ def refresh_selected(
                 "method": "GET",
                 "params": {
                     "sdate": start.strftime("%d-%m-%Y"),
-                    "edate": cutoff.strftime("%d-%m-%Y"),
+                    "edate": query_end.strftime("%d-%m-%Y"),
                 },
             },
             refs,
         )
-        return normalize(raw, symbol, start, cutoff), ref
+        return normalize_completed_closes(raw, symbol, start, cutoff, query_end), ref
 
     calendar_source, calendar, calendar_error = None, [], None
     try:
@@ -262,6 +269,18 @@ def refresh_selected(
         ArithmeticError,
     ) as exc:
         calendar_error = exc
+    if minimum_calendar_end is not None:
+        if not calendar:
+            if isinstance(calendar_error, CalendarUnavailable):
+                raise calendar_error
+            raise CalendarUnavailable("KBS_CALENDAR_UNAVAILABLE") from calendar_error
+        if calendar[-1] < minimum_calendar_end:
+            raise CalendarUnavailable(
+                f"KBS_CALENDAR_REGRESSION: received {calendar[-1]}, expected at least {minimum_calendar_end}"
+            )
+        if calendar[-1] > minimum_calendar_end:
+            # A partial retry cannot carry other assets forward to a new session.
+            assets = list(ASSET_IDS)
     receipts = {}
     for asset in assets:
         refs, metadata, gaps = [], {}, []

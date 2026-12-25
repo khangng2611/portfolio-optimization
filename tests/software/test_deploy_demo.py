@@ -373,3 +373,25 @@ def test_release_profile_keeps_worker_settings_and_updates_images(tmp_path):
         },
     }
     assert previous["hybrid-market-refresh"]["extends"]["file"] == "/old/compose.yaml"
+
+
+@pytest.mark.parametrize(
+    "local_time, blocked",
+    [
+        ("2026-12-03T23:29:59+07:00", False),
+        ("2026-12-03T23:30:00+07:00", True),
+        ("2026-12-04T00:29:59+07:00", True),
+        ("2026-12-04T00:30:00+07:00", False),
+        ("2026-12-03T16:30:00+00:00", True),
+    ],
+)
+def test_maintenance_guard_wraps_across_midnight(local_time, blocked):
+    from datetime import datetime
+
+    now = datetime.fromisoformat(local_time)
+    guard = module().check_maintenance_window
+    if blocked:
+        with pytest.raises(RuntimeError, match="00:30"):
+            guard(now)
+    else:
+        guard(now)

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import hashlib
 import importlib.util
 import ipaddress
@@ -20,12 +21,24 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 PROJECT = "portfolio-auth-demo"
 ORIGIN = "https://portfolio-demo.tail16175c.ts.net"
 ROOT = Path.home() / "portfolio-demo"
 BASE = Path.home() / "demo-deploy"
 LOG = None
+SHUTDOWN_TIME = "0030"
+SHUTDOWN_ZONE = "SE Asia Standard Time"
+VIETNAM = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+def check_maintenance_window(now):
+    local = now.astimezone(VIETNAM)
+    minutes = local.hour * 60 + local.minute
+    shutdown = int(SHUTDOWN_TIME[:2]) * 60 + int(SHUTDOWN_TIME[2:])
+    if 0 < (shutdown - minutes) % (24 * 60) <= 60:
+        raise RuntimeError("Too close to 00:30 Vietnam auto-shutdown; start outside 23:30–00:29")
 
 
 def validate_release(value):
@@ -407,15 +420,7 @@ class Transaction:
         used += int(run(["du", "-sk", ROOT / gen]).split()[0]) * 1024
         if shutil.disk_usage(BASE).free < 2 * used + 1024**3:
             raise RuntimeError("Insufficient disk for backup and restore")
-        # Do not start downtime close to the unchanged daily shutdown.
-        from zoneinfo import ZoneInfo
-        from datetime import datetime
-
-        now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
-        if now.hour == 22:
-            raise RuntimeError(
-                "Too close to 23:00 auto-shutdown; deploy earlier or after 23:00"
-            )
+        check_maintenance_window(datetime.now(VIETNAM))
 
     def volume(self, name):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
@@ -997,9 +1002,9 @@ def local(args):
         schedule["status"],
         schedule["dailyRecurrence"]["time"],
         schedule["timeZoneId"],
-    ) != ("Enabled", "2300", "SE Asia Standard Time"):
+    ) != ("Enabled", SHUTDOWN_TIME, SHUTDOWN_ZONE):
         raise RuntimeError(
-            "Auto-shutdown differs from 23:00 Vietnam; deployment will not change it"
+            "Auto-shutdown must be enabled at 00:30 Vietnam"
         )
     run([az, "vm", "start", *vm, "--only-show-errors"], env=env)
     ssh = [

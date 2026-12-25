@@ -394,15 +394,20 @@ def main():
     handoff_path = os.environ.get("ML_HYBRID_HANDOFF")
     next_poll = 0.0
     last_signal = None
+    approved_pin = None
     while True:
         if handoff_path and time.monotonic() >= next_poll:
             next_poll = time.monotonic() + 60
             try:
                 pin = json.loads(Path(handoff_path).read_text())
-                signal = schedule(queue, reader, pin, utcnow())
-                if signal and signal != last_signal:
-                    print(json.dumps({"event": "hybrid_auto_training", **signal}), flush=True)
-                last_signal = signal
+                # An immutable snapshot with an approved model needs no more training reads.
+                if pin != approved_pin:
+                    signal = schedule(queue, reader, pin, utcnow())
+                    if signal and signal != last_signal:
+                        print(json.dumps({"event": "hybrid_auto_training", **signal}), flush=True)
+                    if signal and signal["status"] == "MODEL_APPROVED":
+                        approved_pin = pin
+                    last_signal = signal
             except FileNotFoundError:
                 pass  # Market has not published its first handoff.
             except Exception as error:

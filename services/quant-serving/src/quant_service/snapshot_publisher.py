@@ -32,6 +32,8 @@ class MarketReader:
             response = self.client.get(
                 f"{self.base_url}/internal/v1/market/snapshots/{identity}{suffix}",
                 headers={"Authorization": "Bearer " + self.token},
+                # Market serializes the full 32-asset history before sending the first byte.
+                timeout=httpx.Timeout(15, read=45),
             )
             response.raise_for_status()
             if len(response.content) > (96_000_000 if suffix else 8_000_000):

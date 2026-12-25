@@ -106,3 +106,29 @@ def test_incomplete_stock_snapshot_cannot_schedule_training(scheduler):
     )
     with queue.sessions() as session:
         assert session.scalar(select(TrainingJob)) is None
+
+
+def test_auto_review_is_atomic_and_cannot_override_manual_decision(scheduler):
+    from ml_platform.auto_review import POLICY, approve
+    from ml_platform.models import Review
+
+    queue, _, _ = scheduler
+    sessions = queue.sessions
+    with sessions.begin() as session:
+        candidate = Model(id=str(uuid4()), status="CANDIDATE", version=1,
+                          manifest={}, candidate_ref={}, provenance={})
+        session.add(candidate)
+    report = {"policy": POLICY, "model": candidate.id}
+    with pytest.raises(RuntimeError), sessions.begin() as session:
+        approve(session, candidate, report)
+        raise RuntimeError("transaction interrupted")
+    with sessions.begin() as session:
+        assert session.get(Model, candidate.id).status == "CANDIDATE"
+        assert session.scalar(select(Review)) is None
+        approve(session, candidate, report)
+    with pytest.raises(ValueError, match="DECISION_CHANGED"), sessions.begin() as session:
+        approve(session, candidate, report)
+    with sessions() as session:
+        reviewed = session.get(Model, candidate.id)
+        assert reviewed.status == "APPROVED" and reviewed.version == 2
+        assert session.scalars(select(Review)).one().actor == "service:" + POLICY

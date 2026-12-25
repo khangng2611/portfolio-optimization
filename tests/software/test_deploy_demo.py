@@ -319,6 +319,34 @@ def test_successful_transaction_can_commit_with_a_source_commit_hash(
     ]
 
 
+def test_auto_review_survives_two_releases_without_pinning_vps_hotfixes(tmp_path):
+    deploy = module()
+    patch = f"{deploy.BASE}/hybrid-auto-review-v1/v2-auto_review.py:/app/auto_review.py:ro"
+    audit = "./.generated/review-audit:/review-audit:rw"
+    previous = {
+        "ml-worker": {"image": "old", "volumes": [patch]},
+        "hybrid-auto-review": {
+            "image": "old",
+            "extends": {"file": "/old/compose.yaml", "service": "ml-worker"},
+            "environment": {"ML_AUTO_REVIEW_ENABLED": "true"},
+            "command": ["python", "-m", "ml_platform.auto_review"],
+            "volumes": [audit, patch],
+        },
+    }
+    services = previous
+    for release in ("next", "following"):
+        images = {"ml-worker": {"image": release}}
+        services = deploy.release_profile(services, images, tmp_path)["services"]
+        reviewer = services["hybrid-auto-review"]
+        assert reviewer["image"] == release
+        assert reviewer["environment"]["ML_AUTO_REVIEW_ENABLED"] == "true"
+        assert reviewer["command"] == previous["hybrid-auto-review"]["command"]
+        assert reviewer["volumes"] == [audit]
+        assert patch not in services["ml-worker"].get("volumes", [])
+    assert previous["hybrid-auto-review"]["volumes"] == [audit, patch]
+    assert "hybrid-auto-review" not in deploy.release_profile({}, images, tmp_path)["services"]
+
+
 def test_release_profile_keeps_worker_settings_and_updates_images(tmp_path):
     previous = {
         "chat-worker": {

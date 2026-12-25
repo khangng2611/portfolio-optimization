@@ -114,6 +114,14 @@ def release_profile(previous, images, root):
     services = {name: row.copy() for name, row in images.items()}
     for name, row in previous.items():
         settings = {key: value for key, value in row.items() if key != "image"}
+        # The initial VPS rollout mounted Python patches over demo.16. New images own these modules.
+        if "volumes" in settings:
+            settings["volumes"] = [
+                mount for mount in settings["volumes"]
+                if not (isinstance(mount, str)
+                        and mount.startswith(f"{BASE}/hybrid-auto-review-v1/")
+                        and mount.endswith(".py:ro"))
+            ]
         if not settings:
             continue
         if name not in services:
@@ -294,6 +302,16 @@ class Transaction:
             )
             == "true"
         )
+        reviewer = self.previous_services.get("hybrid-auto-review", {})
+        self.state["auto_review"] = reviewer.get("environment", {}).get("ML_AUTO_REVIEW_ENABLED") == "true"
+        if self.state["auto_review"]:
+            service = candidate_config["services"]["hybrid-auto-review"]
+            if (
+                service["image"] != candidate_config["services"]["ml-worker"]["image"]
+                or service.get("environment", {}).get("ML_AUTO_REVIEW_ENABLED") != "true"
+                or service.get("command") != ["python", "-m", "ml_platform.auto_review"]
+            ):
+                raise RuntimeError("HYBRID auto-review configuration changed")
         for service in candidate_config["services"].values():
             if any(
                 port.get("host_ip") not in ("127.0.0.1", "::1")
@@ -591,6 +609,14 @@ class Transaction:
 
     def verify(self):
         self.checkpoint("verifying")
+        if self.state.get("auto_review"):
+            self.dc(
+                "exec", "-T", "hybrid-auto-review", "python", "-c",
+                "import os; from ml_platform.auto_review import AUDIT, BUNDLES, HANDOFF, MODELS; "
+                "assert os.environ['ML_AUTO_REVIEW_ENABLED'] == 'true'; "
+                "assert AUDIT.is_dir() and os.access(AUDIT, os.W_OK); "
+                "assert HANDOFF.is_file() and MODELS.is_dir() and (BUNDLES / 'catalog.json').is_file()",
+            )
         run(
             [
                 "python3.12",

@@ -90,6 +90,16 @@ async function propose(page: Page, pid: string, strategy: 'EW' | 'MVO', expected
   expect(proposal.weights.map(Number).reduce((sum: number, item: number) => sum + item, 0)).toBeCloseTo(1, 7);
   return proposal;
 }
+async function verifyComparison(page: Page, portfolioId: string, ewId: string, mvoId: string) {
+  const comparison = page.getByTestId('comparison');
+  for (const [label, id, strategy] of [['A', ewId, 'EW'], ['B', mvoId, 'MVO']] as const) {
+    const link = comparison.getByRole('link', { name: `Mở ${label} để xem lại`, exact: true });
+    await expect(link).toHaveAttribute('href', `#proposal?portfolio=${portfolioId}&proposal=${id}`);
+    const proposal = await get(page.context(), `/api/v1/recommendations/${id}`);
+    expect(proposal.strategy).toBe(strategy);
+  }
+}
+
 async function verifyReceipt(page: Page, receipt: Receipt) {
   const dashboard = await get(page.context(), `/api/v1/portfolios/${receipt.portfolio_id}/dashboard`);
   expect(dashboard.accepted_target.id).toBe(receipt.target_id);
@@ -223,8 +233,7 @@ test('real login lifecycle, conflict, expiry and reauthentication', async ({ pag
     const second = await propose(page, pid, 'MVO', { name: updatedName, capital: /120[.,]000[.,]000/ });
     const comparison = `/#compare?portfolio=${pid}&a=${first.id}&b=${second.id}`;
     await page.goto(comparison);
-    await expect(page.getByTestId('comparison')).toContainText('EW');
-    await expect(page.getByTestId('comparison')).toContainText('MVO');
+    await verifyComparison(page, pid, first.id, second.id);
     await expect(page.getByTestId('comparison')).toContainText('AAA');
     await expect(page.getByTestId('comparison')).toContainText('Các phương án khác cơ sở đầu vào');
     await page.getByText('Xem hồ sơ và ngày dữ liệu', { exact: true }).click();
@@ -232,7 +241,7 @@ test('real login lifecycle, conflict, expiry and reauthentication', async ({ pag
       await expect(page.getByTestId('comparison')).toContainText(label);
     }
     await page.reload();
-    await expect(page.getByTestId('comparison')).toContainText('MVO');
+    await verifyComparison(page, pid, first.id, second.id);
     await screenshot(page, 'comparison-desktop');
     await page.setViewportSize({ width: 390, height: 844 });
     await screenshot(page, 'comparison-mobile');
@@ -312,7 +321,7 @@ test('same persisted target receipt after service process restart', async ({ pag
   const comparison = (proposals as unknown as RecordValue[]).find(item => item.id !== receipt.proposal_id && item.strategy === 'MVO');
   expect(Boolean(comparison), 'Persisted second proposal available for comparison').toBe(true);
   await page.goto(`/#compare?portfolio=${receipt.portfolio_id}&a=${receipt.proposal_id}&b=${comparison!.id}`);
-  await expect(page.getByTestId('comparison')).toContainText('MVO');
+  await verifyComparison(page, receipt.portfolio_id, receipt.proposal_id, comparison!.id);
   await screenshot(page, 'comparison-desktop');
   await page.setViewportSize({ width: 390, height: 844 });
   await screenshot(page, 'comparison-mobile');

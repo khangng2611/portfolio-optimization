@@ -67,8 +67,9 @@ async function screenshot(page: Page, name: string) {
 async function propose(page: Page, pid: string, strategy: 'EW' | 'MVO', expected?: { name: string; capital: RegExp }) {
   await page.goto(`/#proposal?portfolio=${pid}`);
   if (expected) {
-    await expect(page.locator('.plan-context')).toContainText(expected.name);
-    await expect(page.locator('.plan-context')).toContainText(expected.capital);
+    const heading = page.locator('.plan-heading');
+    await expect(heading.getByRole('heading', { level: 1 })).toHaveText(expected.name);
+    await expect(heading.getByText(/^Vốn hiện tại/)).toHaveAttribute('title', expected.capital);
   }
   await page.getByTestId(`strategy-${strategy}`).check();
   const queued = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/v1/portfolios/${pid}/recommendations`);

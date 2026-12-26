@@ -150,6 +150,20 @@ def release_profile(previous, images, root):
     return {"services": services}
 
 
+def check_hybrid_renewal(services):
+    for name, parent, module in (
+        ("hybrid-market-refresh", "market-refresh", "market_service.hybrid_refresh"),
+        ("hybrid-snapshot-publication", "quant-publication", "quant_service.hybrid_renewal"),
+    ):
+        worker = services.get(name, {})
+        if (
+            not worker.get("image")
+            or worker["image"] != services[parent]["image"]
+            or worker.get("command") != ["python", "-m", module]
+        ):
+            raise RuntimeError(f"HYBRID refresh configuration changed: {name}")
+
+
 def public_check(origin):
     command = [
         "curl",
@@ -315,6 +329,9 @@ class Transaction:
             )
             == "true"
         )
+        self.state["hybrid_renewal"] = "hybrid-snapshot-publication" in self.previous_services
+        if self.state["hybrid_renewal"]:
+            check_hybrid_renewal(candidate_config["services"])
         reviewer = self.previous_services.get("hybrid-auto-review", {})
         self.state["auto_review"] = reviewer.get("environment", {}).get("ML_AUTO_REVIEW_ENABLED") == "true"
         if self.state["auto_review"]:
@@ -614,6 +631,14 @@ class Transaction:
 
     def verify(self):
         self.checkpoint("verifying")
+        if self.state.get("hybrid_renewal"):
+            self.dc(
+                "exec", "-T", "hybrid-snapshot-publication", "python", "-c",
+                "import os; from pathlib import Path; from datetime import timedelta; "
+                "from quant_service.hybrid_renewal import HANDOFF, RENEW_BEFORE; "
+                "assert RENEW_BEFORE == timedelta(hours=14); "
+                "assert HANDOFF.is_file() and (Path(os.environ['BUNDLE_DIRECTORY']) / 'catalog.json').is_file()",
+            )
         if self.state.get("auto_review"):
             self.dc(
                 "exec", "-T", "hybrid-auto-review", "python", "-c",

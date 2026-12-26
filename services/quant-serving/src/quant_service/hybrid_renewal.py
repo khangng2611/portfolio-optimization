@@ -9,7 +9,7 @@ import time
 from uuid import UUID
 
 from portfolio_contracts import canonical_hash, utcnow
-from portfolio_contracts.assets import EQUITY_IDS
+from portfolio_contracts.assets import ASSET_IDS, EQUITY_IDS
 from portfolio_contracts.selection import LIVE_NAV_POLICY
 from .ml import parse_manifest, read_artifact
 from .publication_api import CredentialModelResolver, ModelResolutionUnavailable
@@ -20,6 +20,8 @@ from .selection_panel import SelectionDataError, SelectionPanel
 from .selection_ready import check_equity_model_inputs, fit_index
 
 HANDOFF = Path("/refresh/hybrid-automation/snapshot.json")
+# Leave room for the overnight VPS stop and another four-hour refresh slot.
+RENEW_BEFORE = timedelta(hours=14)
 
 
 def approved_model(directory, panel, equities):
@@ -69,7 +71,8 @@ def eligible_assets(panel, now):
 
 
 def enqueue(pin, directory, now):
-    age = now - datetime.fromisoformat(pin["refreshed_at"])
+    refreshed = datetime.fromisoformat(pin["refreshed_at"])
+    age = now - refreshed
     if not timedelta(0) <= age < timedelta(hours=5):
         raise ValueError("REFRESH_OVERDUE")
     snapshot, observations = CredentialMarketReader().load(
@@ -82,6 +85,12 @@ def enqueue(pin, directory, now):
     )
     available, issues = eligible_assets(panel, now)
     print(json.dumps({"snapshot": pin["snapshot_id"], "issues": issues}), flush=True)
+    if not issues and set(available) == set(ASSET_IDS):
+        expiry = panel.project(list(ASSET_IDS), now)["valid_until"]
+        if expiry <= now + timedelta(hours=36):
+            logging.warning("HYBRID_OBSERVATION_EXPIRY_RISK valid_until=%s", expiry)
+    else:
+        expiry = None
     equities = [asset for asset in available if asset in EQUITY_IDS]
     if not equities:
         raise ValueError("NO_FRESH_EQUITIES")
@@ -92,9 +101,21 @@ def enqueue(pin, directory, now):
     except (ValueError, FileNotFoundError):
         prior = None
     if prior:
-        _, old = catalog.load_resource(prior)
+        previous, old = catalog.load_resource(prior)
         if old.dates[old.decision_index] > panel.dates[panel.decision_index]:
             raise ValueError("OLDER_SNAPSHOT")
+        if prior.snapshot_id == pin["snapshot_id"] and prior.model_bundle_id:
+            if prior.provenance["snapshot_hash"] != pin["snapshot_hash"]:
+                raise ValueError("SNAPSHOT_HASH_MISMATCH")
+            if (
+                prior.valid_until > now + RENEW_BEFORE
+                or refreshed <= datetime.fromisoformat(previous["decision_at"])
+            ):
+                return None
+            if pin.get("retry_assets") != [] or expiry is None:
+                raise ValueError("RENEWAL_INCOMPLETE")
+            if expiry <= prior.valid_until:
+                raise ValueError("OBSERVATION_EXPIRY_LIMIT")
     if prior and prior.valid_until > now:
         prior_assets, _ = eligible_assets(old, now)
         lost = set(prior_assets) - set(available)
@@ -110,7 +131,9 @@ def enqueue(pin, directory, now):
         max_age_days=7,
     )
     queue = PublicationQueue(sessions_from_env())
-    job = queue.enqueue("hybrid-auto:" + canonical_hash(request), request)
+    # One intent per verified Market handoff, stable across retries and restarts.
+    key = canonical_hash({"request": request, "refreshed_at": pin["refreshed_at"]})
+    job = queue.enqueue("hybrid-auto:" + key, request)
     return job.id, queue
 
 
@@ -120,10 +143,15 @@ def main():
         try:
             if HANDOFF.exists():
                 pin = json.loads(HANDOFF.read_text())
-                if done != pin["snapshot_id"]:
-                    job_id, queue = enqueue(
+                if done != pin:
+                    pending = enqueue(
                         pin, Path(os.environ["BUNDLE_DIRECTORY"]), utcnow()
                     )
+                    if pending is None:
+                        done = pin
+                        time.sleep(60)
+                        continue
+                    job_id, queue = pending
                     for _ in range(120):
                         job = queue.get(job_id)
                         if job.status in {"FAILED", "SUCCEEDED"}:
@@ -138,7 +166,7 @@ def main():
                                 flush=True,
                             )
                             if job.status == "SUCCEEDED":
-                                done = pin["snapshot_id"]
+                                done = pin
                             break
                         time.sleep(2)
         except ValueError as error:

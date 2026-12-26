@@ -525,6 +525,16 @@ Quant kiểm tra bản ghi bàn giao mỗi phút, đọc snapshot theo ID và SH
 
 Giá lịch sử do nguồn điều chỉnh cũng có thể làm model mất hiệu lực ngay trong cùng kỳ fit. Khi log tương thích ghi `INPUT_INVALID: FPT`, chẳng hạn, hash chuỗi giá huấn luyện của FPT khác giữa model và snapshot mới. ML worker tự xếp lịch với lịch sử mới. Nếu cần gửi lại thủ công, dùng job ML `phase1-asset-ensemble-v5` với snapshot ID/SHA-256 hiện tại, cutoff của kỳ fit và freshness 7 ngày. Worker ML dùng bộ đọc SelectionPanel đóng gói trong image ML. Với stack dùng image ML cũ trước khi có NAV v2, chạy lệnh build từ checkout hiện tại và cập nhật `ml-worker` như trên trước khi gửi job. Reviewer đối chiếu dữ liệu huấn luyện, coverage và kết quả validation trước khi duyệt. Khi artifact sẵn sàng, Quant kiểm lại từng mã và tự phát hành qua hàng đợi.
 
+#### Làm mới khi thị trường nghỉ
+
+Market chạy cả cuối tuần và ngày lễ. Theo giờ Việt Nam, các khung bắt đầu lúc 03:00, 07:00, 11:00, 15:00, 19:00 và 23:00. Lúc 18:00 có thêm lần kiểm tra khi ngày lấy giá thay đổi. VPS bật lúc 06:30 nên xử lý bù khung 03:00 khi khởi động. Thời điểm thực tế phụ thuộc vòng kiểm tra 10 phút và thời gian tải nguồn.
+
+Nếu Market xác minh lại cùng snapshot, Quant xem xét phát hành lại khi gói còn tối đa 14 giờ. Lần bàn giao phải mới hơn lần phát hành trước, dưới 5 giờ tuổi, không còn tài sản cần thử lại và đủ 32 tài sản hợp lệ. Quant kiểm tra lại mô hình đã duyệt. Khóa công việc gồm cả thời điểm bàn giao để lần thử lại của cùng một lượt kiểm tra không tạo thêm công việc.
+
+Hạn sử dụng thực tế là hạn sớm nhất giữa gói 24 giờ và giới hạn tuổi từng quan sát. Khi còn tối đa 36 giờ trước hạn quan sát, Quant ghi `HYBRID_OBSERVATION_EXPIRY_RISK` vào log. Nếu công bố lại không thể kéo dài thời gian sử dụng vì tuổi giá, Quant báo `OBSERVATION_EXPIRY_LIMIT`. Khi nghỉ dài, cần chờ nguồn giá hoặc NAV hợp lệ. Không thay ngày quan sát hoặc nới giới hạn 7 ngày lịch.
+
+Khi nâng cấp VPS từ bản đã bật tự động công bố, hãy dùng tag chứa cơ chế làm mới này. Trước khi dừng dịch vụ, bộ deploy kiểm tra hai worker Market và Quant dùng đúng lệnh và image của release mới. Sau khi khởi động, bộ deploy kiểm tra ngưỡng 14 giờ, bản ghi bàn giao và danh mục dữ liệu. Nếu kiểm tra thất bại, giao dịch triển khai khôi phục bản trước.
+
 #### Tự thẩm định mô hình HYBRID trên bản demo
 
 Khi nâng cấp VPS bằng `scripts/deploy_demo.py`, chọn tag chứa worker này. Bộ deploy đọc cấu hình đang hoạt động từ `~/demo-deploy/current.json`, giữ cờ tự duyệt và thư mục lịch sử, rồi dùng image ML của tag mới. Các tệp Python gắn tạm từ `~/demo-deploy/hybrid-auto-review-v1/` chỉ được giữ trong cấu hình khôi phục bản cũ. Nếu worker đã bật, bộ deploy kiểm tra cấu hình trước khi dừng dịch vụ và kiểm tra quyền truy cập dữ liệu trong container trước khi công bố bản mới.

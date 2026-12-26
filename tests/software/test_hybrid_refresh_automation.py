@@ -373,3 +373,69 @@ def test_kbs_equity_end_is_exclusive_without_admitting_next_session(monkeypatch)
     kbs.cutoff = cutoff
     kbs.calendar = [cutoff]
     assert kbs.fetch_raw("FPT", cutoff, end) == raw
+
+
+def test_weekend_and_holiday_same_snapshot_renewal(tmp_path, monkeypatch, caplog):
+    from datetime import datetime
+
+    friday = datetime.fromisoformat("2026-12-25T23:00:00+07:00")
+    prior = SimpleNamespace(
+        snapshot_id="friday",
+        provenance={"snapshot_hash": "hash"},
+        model_bundle_id="approved",
+        valid_until=friday + timedelta(days=1),
+    )
+    previous = {"decision_at": friday.isoformat()}
+    expiry = friday.replace(day=31, hour=0)
+    panel = SimpleNamespace(
+        ids=list(quant.ASSET_IDS),
+        dates=[friday.date()],
+        decision_index=0,
+        project=lambda ids, now: {"valid_until": expiry},
+    )
+    snapshot = dict(availability_policy=quant.LIVE_NAV_POLICY, max_age_days=7)
+    monkeypatch.setattr(
+        quant, "CredentialMarketReader",
+        lambda: SimpleNamespace(load=lambda *_: (snapshot, [])),
+    )
+    monkeypatch.setattr(quant, "SelectionPanel", lambda *a, **kw: panel)
+    monkeypatch.setattr(
+        quant, "SelectionCatalog",
+        lambda _: SimpleNamespace(latest=lambda: prior, load_resource=lambda _: (previous, panel)),
+    )
+    monkeypatch.setattr(quant, "approved_model", lambda *_: ("model", {"sha256": "approved"}))
+    monkeypatch.setattr(quant, "sessions_from_env", lambda: None)
+    monkeypatch.setattr(
+        quant, "PublicationQueue",
+        lambda _: SimpleNamespace(enqueue=lambda key, request: SimpleNamespace(id=key)),
+    )
+
+    def check(now, **changes):
+        pin = dict(snapshot_id="friday", snapshot_hash="hash", refreshed_at=now.isoformat(), retry_assets=[])
+        return quant.enqueue(pin | changes, tmp_path, now)
+
+    keys = set()
+    # No new trading session. Simulate the daily boot and the actual VN slots.
+    for day in range(26, 31):
+        for hour in (6, 7, 11, 15, 18, 19, 23):
+            now = friday.replace(day=day, hour=hour, minute=30 if hour == 6 else 0)
+            assert prior.valid_until > now
+            result = check(now)
+            if result:
+                assert prior.valid_until - now <= timedelta(hours=14)
+                assert result[0] not in keys and result[0] == check(now)[0]
+                keys.add(result[0])
+                previous["decision_at"] = now.isoformat()
+                prior.valid_until = now + timedelta(hours=24)
+                assert check(now) is None
+            if prior.valid_until >= expiry:
+                break
+    assert len(keys) >= 4
+    assert "HYBRID_OBSERVATION_EXPIRY_RISK" in caplog.text
+    now = expiry - timedelta(hours=1)
+    with pytest.raises(ValueError, match="OBSERVATION_EXPIRY_LIMIT"):
+        check(now)
+    with pytest.raises(ValueError, match="RENEWAL_INCOMPLETE"):
+        check(now, retry_assets=["VFF"])
+    with pytest.raises(ValueError, match="SNAPSHOT_HASH_MISMATCH"):
+        check(now, snapshot_hash="other")

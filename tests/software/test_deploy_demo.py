@@ -347,6 +347,45 @@ def test_auto_review_survives_two_releases_without_pinning_vps_hotfixes(tmp_path
     assert "hybrid-auto-review" not in deploy.release_profile({}, images, tmp_path)["services"]
 
 
+def test_hybrid_renewal_replaces_patch_and_survives_two_releases(tmp_path):
+    deploy = module()
+    market = "hybrid-market-refresh"
+    publisher = "hybrid-snapshot-publication"
+    mounts = ["./.generated/datasets/refresh:/refresh:ro", "./.generated/bundles:/bundles:ro"]
+    services = {
+        market: {
+            "extends": {"service": "market-refresh"},
+            "command": ["python", "-m", "market_service.hybrid_refresh"],
+        },
+        publisher: {
+            "image": "portfolio-release/hybrid-renewal:patch",
+            "extends": {"service": "quant-publication"},
+            "command": ["python", "-m", "quant_service.hybrid_renewal"],
+            "volumes": mounts,
+        },
+    }
+    for version in ("next", "following"):
+        images = {
+            "market-refresh": {"image": "market:" + version},
+            "quant-publication": {"image": "quant:" + version},
+        }
+        services = deploy.release_profile(services, images, tmp_path)["services"]
+        deploy.check_hybrid_renewal(services)
+        assert services[publisher]["image"] == "quant:" + version
+        assert services[publisher]["volumes"] == mounts
+        assert services[market]["image"] == "market:" + version
+
+    for change in (
+        {"command": ["python", "-m", "quant_service.publication_worker"]},
+        {"image": "stale"},
+    ):
+        with pytest.raises(RuntimeError, match=publisher):
+            deploy.check_hybrid_renewal(services | {publisher: services[publisher] | change})
+    del services[market]
+    with pytest.raises(RuntimeError, match=market):
+        deploy.check_hybrid_renewal(services)
+
+
 def test_release_profile_keeps_worker_settings_and_updates_images(tmp_path):
     previous = {
         "chat-worker": {
